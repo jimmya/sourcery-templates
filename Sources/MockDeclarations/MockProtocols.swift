@@ -20,6 +20,12 @@ protocol MockProtocolWithClosureMethod {
 }
 
 // sourcery: AutoMockable
+protocol MockProtocolWithDeferredAsyncClosure {
+    @MainActor
+    func schedule(_ operation: @escaping @MainActor @Sendable () async -> Int)
+}
+
+// sourcery: AutoMockable
 protocol MockProtocolWithOptionalClosureMethod {
     func method(closureProperty: ((Bool, Int) -> Int)?)
 }

@@ -51,7 +51,7 @@ extension Method {
         // Attributes `@objc` etc.
         lines.append(mockAttributes())
         // Function isolation in case a @MainActor closure parameter is present
-        if parameters.contains(where: { $0.typeName.closure?.signature(fromMethodParameter: $0).contains("@MainActor") == true }) {
+        if !attributes.isMainActor, invokableClosures.contains(where: { $0.parameter.typeAttributes.isMainActor }) {
             lines.append("@MainActor".indent())
         }
         // Function declaration `func something() {`
@@ -190,8 +190,7 @@ private extension Method {
             lines.append("\(accessLevel) \(isolationLevel)var invoked\(name)Parameters: (\(parameters))?")
             lines.append("\(accessLevel) \(isolationLevel)var invoked\(name)ParametersList: [(\(parameters))] = []")
         }
-        parameters.filter { $0.typeName.isClosure }.forEach { parameter in
-            guard let closure = parameter.typeName.closure else { return }
+        invokableClosures.forEach { parameter, closure in
 
             if closure.parameters.count == 0 {
                 lines.append("\(accessLevel) \(isolationLevel)var shouldInvoke\(name)\(parameter.name.capitalizingFirstLetter()) = false")
@@ -287,8 +286,7 @@ private extension Method {
             lines.append("invoked\(methodName)Parameters = (\(parameters))")
             lines.append("invoked\(methodName)ParametersList.append((\(parameters)))")
         }
-        parameters.filter { $0.typeName.isClosure }.forEach { parameter in
-            guard let closure = parameter.typeName.closure else { return }
+        invokableClosures.forEach { parameter, closure in
             let hasInoutVar = closure.parameters.contains(where: { $0.inout })
             if closure.parameters.count == 0 {
                 lines.append("if shouldInvoke\(methodName)\(parameter.name.capitalizingFirstLetter()) {")
@@ -359,6 +357,13 @@ private extension Method {
 }
 
 private extension Method {
+    var invokableClosures: [(parameter: MethodParameter, closure: ClosureType)] {
+        parameters.compactMap { parameter in
+            guard let closure = parameter.typeName.closure, isAsync || !closure.isAsync else { return nil }
+            return (parameter, closure)
+        }
+    }
+
     func makeNameWithParameterNames(index: Int) -> String {
         guard index < parameters.count else { fatalError("Something terrible happened") }
         return callName.capitalizingFirstLetter() + parameters[0...index].compactMap { ($0.argumentLabel ?? $0.name).capitalizingFirstLetter() }.joined()
