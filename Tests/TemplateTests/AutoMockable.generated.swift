@@ -105,6 +105,29 @@ internal class DefaultMockProtocolWithClosureMethodMock: MockProtocolWithClosure
     }
 }
 
+internal class DefaultMockProtocolWithDeferredAsyncClosureMock: MockProtocolWithDeferredAsyncClosure {
+
+    internal init() { }
+
+    internal var invokedSchedule: Bool { invokedScheduleCount > 0 }
+    internal var invokedScheduleCount = 0
+    internal var invokedScheduleParameters: (operation: @MainActor @Sendable () async -> Int, Void)?
+    internal var invokedScheduleParametersList: [(operation: @MainActor @Sendable () async -> Int, Void)] = []
+    internal var invokedScheduleExpectation = XCTestExpectation(description: "\(#function) expectation")
+    internal var invokedScheduleContinuation: CheckedContinuation<(), Never>?
+    @MainActor
+
+    internal func schedule(_ operation: @escaping @Sendable @MainActor () async -> Int) {
+        defer {
+            invokedScheduleExpectation.fulfill()
+            invokedScheduleContinuation?.resume()
+        }
+        invokedScheduleCount += 1
+        invokedScheduleParameters = (operation: operation, ())
+        invokedScheduleParametersList.append((operation: operation, ()))
+    }
+}
+
 internal class DefaultMockProtocolWithGenericFunctionMock: MockProtocolWithGenericFunction {
 
     internal init() { }

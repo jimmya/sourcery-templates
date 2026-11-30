@@ -36,6 +36,10 @@ extension MethodParameter {
         }
         if let closure = typeName.closure {
             type = closure.typeSignature
+            if closure.isAsync, !method.isAsync {
+                if typeAttributes.isSendable { type = "@Sendable \(type)" }
+                if typeAttributes.isMainActor { type = "@MainActor \(type)" }
+            }
         }
         return type
     }
