@@ -64,25 +64,19 @@ enum AutoRegisterable {
                     addFactoryRegistration(to: &lines, registrationName: $0.name.withLowercaseFirst(), typeName: type.name, scope: type.factoryScope)
                 }
             } else {
-                let initMethods = type.methods.filter(\.isInitializer)
                 let registrationName = type.name.withLowercaseFirst().withoutLastCamelCasedPart()
-    
-                // We only support up to 1 init method, otherwise we can't determine for what to generate the registration parameters.
-                if initMethods.count > 1 {
-                    fatalError("Max 1 init method is supported for AutoRegisterable")
-                }
-    
-                if let initMethod = initMethods.first {
+                let initParameters = type.registrationParameters(in: types)
+
+                if !initParameters.isEmpty {
                     let parameterType: String
                     // Factory works with tuples for more than 1 parameter.
-                    if initMethod.parameters.count == 1 {
+                    if initParameters.count == 1 {
                         // If we have a single parameter we directly set it.
-                        parameterType = initMethod.parameters[0].typeName.name
+                        parameterType = initParameters[0].typeName.name
                     } else {
-                        // If there are more parameters we create a tuple with the types and argument labels
-                        // E.g. `(foo: String, bar: Int)`
-                        let joinedParameters = initMethod.parameters.map { "\($0.argumentLabel ?? $0.name): \($0.typeName.name)"}.joined(separator: ", ")
-                        parameterType = "(\(joinedParameters))"
+                        // If there are more parameters we create a tuple with the types, e.g. `(String, Int)`.
+                        // The tuple is unlabeled so `make(_:_:)` can take the parameters as a parameter pack.
+                        parameterType = "(\(initParameters.map { $0.typeName.name }.joined(separator: ", ")))"
                     }
                     // If there is an init we use `ParameterFactory` so we can specify the parameters we have to supply to the init.
                     addParameterFactoryRegistration(
@@ -135,6 +129,11 @@ enum AutoRegisterable {
             lines.append("@propertyWrapper public struct \(propertyWrapperName)<T> {")
             lines.append("public static func make(_ keyPath: KeyPath<\(customContainerName), Factory<T>>) -> T {".indent())
             lines.append("\(customContainerName).shared[keyPath: keyPath].resolve()".indent(level: 2))
+            lines.append("}".indent())
+            lines.append(.emptyLine)
+            lines.append("/// Makes a dependency that needs parameters for its init, for implementations whose init has parameters.".indent())
+            lines.append("public static func make<each P>(_ keyPath: KeyPath<\(customContainerName), ParameterFactory<(repeat each P), T>>, _ parameters: repeat each P) -> T {".indent())
+            lines.append("\(customContainerName).shared[keyPath: keyPath]((repeat each parameters))".indent(level: 2))
             lines.append("}".indent())
             lines.append(.emptyLine)
             lines.append("private var injected: Injected<T>".indent())
