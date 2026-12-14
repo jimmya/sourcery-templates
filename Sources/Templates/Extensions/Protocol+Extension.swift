@@ -1,6 +1,23 @@
 import SourceryRuntime
 
 extension Protocol {
+
+    /// The init parameters (without default values) of the type implementing this protocol, used to register a `ParameterFactory`.
+    /// Empty when there is no implementing type or it has no (single) init with parameters.
+    /// The implementing type is the type that is named like the registration, e.g. `GetFooUseCase` for `GetFooUseCaseProtocol`.
+    func registrationParameters(in types: Types) -> [MethodParameter] {
+        let registrationName = name.withLowercaseFirst().withoutLastCamelCasedPart()
+        guard let implementingType = types.all.first(where: {
+            $0.implements.contains(where: { $0.value == self }) && $0.name.withLowercaseFirst() == registrationName
+        }) else {
+            return []
+        }
+        let initMethods = implementingType.methods.filter(\.isInitializer)
+        guard initMethods.count == 1, let initMethod = initMethods.first else {
+            return []
+        }
+        return initMethod.parameters.filter { $0.defaultValue == nil }
+    }
     func generateMock(types: Types, annotations: Annotations) -> [String] {
         let variables = allVariables.filter { $0.definedInType?.isExtension == false }
         let variableLines = variables.map { variable in

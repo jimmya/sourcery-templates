@@ -38,7 +38,7 @@ enum AutoMockable {
                 .sorted(by: { $0.name < $1.name })
                 .filter { $0.isAutoRegisterable && $0.isAutoMockable && $0.module == module }
 
-            let protocolRegistrations = generateRegistrations(types: sortedProtocols, annotations: annotations)
+            let protocolRegistrations = generateRegistrations(types: sortedProtocols, allTypes: types, annotations: annotations)
 
             let registrations = extensionRegistrations + protocolRegistrations
 
@@ -71,7 +71,8 @@ enum AutoMockable {
 
             registrations.forEach { registration in
                 let registrationName = registration.registrationName
-                lines.append("container.\(registrationName).context(.test, factory: { self.\(registrationName) })".indent(level: 2))
+                let closureParameter = registration.hasParameters ? "_ in " : ""
+                lines.append("container.\(registrationName).context(.test, factory: { \(closureParameter)self.\(registrationName) })".indent(level: 2))
             }
             lines.append("}".indent())
             lines.append("}")
@@ -109,10 +110,11 @@ enum AutoMockable {
     }
 
     private static func generateRegistrations(
-        types: [Type],
+        types: [Protocol],
+        allTypes: Types,
         annotations: Annotations
-    ) -> [(registrationName: String, mockName: String)] {
-        var result = [(String, String)]()
+    ) -> [(registrationName: String, mockName: String, hasParameters: Bool)] {
+        var result = [(String, String, Bool)]()
         types.forEach { type in
             let mockName = annotations.mockName(typeName: type.name)
             if let registrationValues = type.registrationValues {
@@ -121,16 +123,16 @@ enum AutoMockable {
                     let nameAndValue = pair.components(separatedBy: "=")
                     guard nameAndValue.count == 2 else { return }
                     let registrationName = nameAndValue[0]
-                    result.append((registrationName, mockName))
+                    result.append((registrationName, mockName, false))
                 }
             } else if let autoRegisterTypes = type.autoRegisterTypes {
                 autoRegisterTypes.forEach {
                     let registrationName = $0.name.withLowercaseFirst()
-                    result.append((registrationName, mockName))
+                    result.append((registrationName, mockName, false))
                 }
             } else {
                 let registrationName = type.name.withLowercaseFirst().withoutLastCamelCasedPart()
-                result.append((registrationName, mockName))
+                result.append((registrationName, mockName, !type.registrationParameters(in: allTypes).isEmpty))
             }
         }
         return result
@@ -139,8 +141,8 @@ enum AutoMockable {
     private static func generateRegistrations(
         variables: [Variable],
         annotations: Annotations
-    ) -> [(registrationName: String, mockName: String)] {
-        var result = [(String, String)]()
+    ) -> [(registrationName: String, mockName: String, hasParameters: Bool)] {
+        var result = [(String, String, Bool)]()
         variables.forEach { variable in
             guard let genericType = variable.typeName.generic?.typeParameters.first else{
                 return
@@ -157,7 +159,7 @@ enum AutoMockable {
                 mockName = typeName
             }
             let finalMockName = genericType.typeName.isArray ? "[\(mockName)]" : mockName
-            result.append((variable.name, finalMockName))
+            result.append((variable.name, finalMockName, false))
         }
         return result
     }

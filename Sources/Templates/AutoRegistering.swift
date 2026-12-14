@@ -69,6 +69,25 @@ private extension AutoRegistering {
         let registrationName = registrationName(for: type)
         var lines: [String] = []
 
+        // If the init of the implementing type has parameters the registration is a `ParameterFactory` (see `AutoRegisterable`),
+        // so the parameters are passed on to the init of the implementing type instead of resolved from the container.
+        let parameters = type.registrationParameters(in: types)
+        if !parameters.isEmpty {
+            if parameters.count == 1 {
+                // A single parameter is passed directly, not as a tuple.
+                let parameter = parameters[0]
+                let argument = parameter.argumentLabel.map { "\($0): \(parameter.name)" } ?? parameter.name
+                lines.append("\(registrationName).register { \(parameter.name) in \(registeringType.name)(\(argument)) }".indent(level: 2))
+            } else {
+                // Multiple parameters are passed as an unlabeled tuple, e.g. `(String, Int)`
+                let arguments = parameters.enumerated().map { index, parameter in
+                    parameter.argumentLabel.map { "\($0): parameters.\(index)" } ?? "parameters.\(index)"
+                }.joined(separator: ", ")
+                lines.append("\(registrationName).register { parameters in \(registeringType.name)(\(arguments)) }".indent(level: 2))
+            }
+            return lines
+        }
+
         // We only support up to 1 init method, otherwise we can't determine for what to generate the registration parameters.
         if initMethods.count > 1 {
             fatalError("Max 1 init method is supported for AutoRegisterable")

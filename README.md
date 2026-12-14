@@ -425,6 +425,48 @@ extension AContainer {
 }
 ```
 
+### Init parameters
+
+If the `init` of the implementing type has parameters without a default value, the dependency is registered as a `ParameterFactory`. The parameters are read from the `init`, so the protocol doesn't need one. A single parameter is passed as is, multiple parameters as an unlabeled tuple.
+
+**Configuration**
+
+```swift
+// sourcery: AutoRegisterable
+protocol ADependencyProtocol { }
+
+struct ADependency: ADependencyProtocol {
+    init(name: String, count: Int) { }
+}
+```
+
+**Generated code**
+
+```swift
+// -- Registerable file --
+
+extension AContainer {
+
+    public var aDependency: ParameterFactory<(String, Int), ADependencyProtocol> {
+        self { _ in fatalError("ADependencyProtocol not registered") }
+    }
+}
+
+// -- Registering file --
+
+extension AContainer: AutoRegistering {
+    public func autoRegister() {
+        aDependency.register { parameters in ADependency(name: parameters.0, count: parameters.1) }
+    }
+}
+
+// -- Property wrapper --
+
+let dependency = AWrapper.make(\.aDependency, "name", 1)
+```
+
+The mock container registers the mock with `{ _ in self.aDependency }`, so the parameters are ignored in tests.
+
 ### Composition
 
 Composition is also supported, using a combination of the `AutoRegisterable` and `AutoRegister` annotation.
